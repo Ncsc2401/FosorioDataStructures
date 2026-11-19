@@ -17,7 +17,9 @@ typedef enum e_op{
     OP_GOTO_PREDECESSOR,
     OP_PRINT,
     OP_REMOVE,
-    OP_STOP
+    OP_STOP,
+    OP_HEIGHT,
+    OP_DEPTH
 } t_op;
 
 #define COMMAND_NULL "null"
@@ -32,6 +34,8 @@ typedef enum e_op{
 #define COMMAND_PRINT "print"
 #define COMMAND_REMOVE "remove"
 #define COMMAND_STOP "stop"
+#define COMMAND_HEIGHT "height"
+#define COMMAND_DEPTH "depth"
 
 t_op string_to_op(char * string);
 
@@ -125,6 +129,24 @@ int main(void){
             case OP_STOP:{
                 return 0;
             }
+            case OP_HEIGHT:{
+                size_t height;
+                result = binary_tree_get_height(tree, BT_CURRENT, &height);
+
+                if(!result){
+                    printf("%zu\n", height);
+                }
+                break;
+            }
+            case OP_DEPTH:{
+                size_t depth;
+                result = binary_tree_get_depth(tree, BT_CURRENT, &depth);
+
+                if(!result){
+                    printf("%zu\n", depth);
+                }
+                break;
+            }
         }
 
         if(result){
@@ -175,6 +197,12 @@ t_op string_to_op(char * string){
     }
     else if(!strncmp(string, COMMAND_STOP, strlen(COMMAND_STOP))){
         return OP_STOP;
+    }
+    else if(!strncmp(string, COMMAND_HEIGHT, strlen(COMMAND_HEIGHT))){
+        return OP_HEIGHT;
+    }
+    else if(!strncmp(string, COMMAND_DEPTH, strlen(COMMAND_DEPTH))){
+        return OP_DEPTH;
     }
 
     return OP_NULL;

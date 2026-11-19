@@ -32,6 +32,12 @@ typedef struct {
     int has;
 } t_has_context;
 
+typedef struct {
+    t_node * last;
+    size_t height;
+    size_t max_height;
+} t_height_context;
+
 // PROTOTYPES
 // MAIN
 
@@ -44,9 +50,10 @@ int binary_tree_insert(t_binary_tree * tree, t_data value);
 int binary_tree_has(const t_binary_tree * tree, t_binary_tree_dir from, t_data value);
 int binary_tree_is_leaf(const t_binary_tree * tree, t_binary_tree_dir where);
 int binary_tree_get_size(const t_binary_tree * tree, t_binary_tree_dir from, size_t * out);
+int binary_tree_get_height(const t_binary_tree * tree, t_binary_tree_dir from, size_t * out);
 int binary_tree_count_leaves(const t_binary_tree * tree, t_binary_tree_dir from, size_t * out);
 int binary_tree_goto(t_binary_tree * tree, t_binary_tree_dir dir);
-int binary_tree_find(t_binary_tree * tree, t_data value);
+int binary_tree_find(t_binary_tree * tree, t_data value, size_t * out_depth);
 int binary_tree_peek(const t_binary_tree * tree, t_binary_tree_dir dir, t_data * out);
 int binary_tree_foreach(const t_binary_tree * tree, t_binary_tree_traverse traverse_method, t_binary_tree_dir from, void (*func)(t_data, void *), void * context);
 int binary_tree_remove_subtree(t_binary_tree * tree, t_binary_tree_dir where, void (*destructor)(t_data));
@@ -59,8 +66,9 @@ int binary_tree_get_depth(const t_binary_tree * tree, t_binary_tree_dir from, si
 static t_binary_tree_dir value_dir(t_data value, t_node * node, int (*compare_function)(t_data, t_data));
 static t_binary_tree_dir node_dir(t_node * parent, t_node * node);
 static int node_count_size(t_node * node, size_t * out);
+static int node_count_height(t_node * node, size_t * out);
 static int node_count_leaves(t_node * node, size_t * out);
-static int node_get_depth(t_node * node, size_t * out);
+static int node_count_depth(t_node * node, size_t * out);
 static int node_get_from_dir(const t_binary_tree * tree, t_binary_tree_dir dir, t_node ** out);
 static int node_detach_from_parent(t_node * node);
 static int node_detach(t_node * node);
@@ -69,7 +77,7 @@ static int node_is_leaf(t_node * node);
 static int node_set_left(t_node * parent, t_node * node);
 static int node_set_right(t_node * parent, t_node * node);
 static int node_remove(t_node * node, void (*destructor)(t_data), t_node * current, int * out_current_removed);
-static int node_find(t_node * from, t_data value, int (*compare_function)(t_data, t_data), t_node ** out);
+static int node_find(t_node * from, t_data value, int (*compare_function)(t_data, t_data), t_node ** out, size_t * out_depth);
 static int subtree_has_node(t_node * node, t_node * what);
 static int node_get_left_most(t_node * from, t_node ** out);
 static int node_get_right_most(t_node * from, t_node ** out);
@@ -83,6 +91,7 @@ static t_node * node_create(t_data value);
 
 // HELPER HELPERS
 
+static void count_height_func(t_node * node, void * context);
 static void count_func(t_data value, void * context);
 static void copy_func(t_data value, void * context);
 static void count_leaves_func(t_node * node, void * context);
@@ -354,7 +363,7 @@ int binary_tree_has(const t_binary_tree * tree, t_binary_tree_dir from, t_data v
         return FALSE;
     }
 
-    if(node_find(node, value, (tree -> compare_function), NULL)){
+    if(node_find(node, value, (tree -> compare_function), NULL, NULL)){
         return FALSE;
     }
 
@@ -410,6 +419,63 @@ int binary_tree_get_size(const t_binary_tree * tree, t_binary_tree_dir from, siz
 }
 
 /*
+    Returns the height of a node (distance from farthest leaf)
+    from direction idicates the node
+    Leaves have height 1
+    Is the inverse of depth
+    Returns 0 for NULL nodes
+*/
+int binary_tree_get_height(const t_binary_tree * tree, t_binary_tree_dir from, size_t * out){
+    if(tree == NULL){
+        return ERROR;
+    }
+
+    t_node * node = NULL;
+    if(node_get_from_dir(tree, from, &node)){
+        return ERROR;
+    }
+
+    size_t height;
+    if(node_count_height(node, &height)){
+        return ERROR;
+    }
+
+    if(out != NULL){
+        (*out) = height;
+    }
+
+    return SUCCESS;
+}
+
+/*
+    Returns the depth of a node (distance from root)
+    from direction indicates the node
+    Root has depth 1
+    Is the inverse of height
+*/
+int binary_tree_get_depth(const t_binary_tree * tree, t_binary_tree_dir from, size_t * out){
+    if(tree == NULL){
+        return ERROR;
+    }
+
+    t_node * node = NULL;
+    if(node_get_from_dir(tree, from, &node)){
+        return ERROR;
+    }
+
+    size_t depth = 0;
+    if(node_count_depth(node, &depth)){
+        return ERROR;
+    }
+
+    if(out != NULL){
+        (*out) = depth;
+    }
+
+    return SUCCESS;
+}
+
+/*
     Returns the amount of leaves in a subtree.
     from direction indicates the subtree.
 */
@@ -458,13 +524,13 @@ int binary_tree_goto(t_binary_tree * tree, t_binary_tree_dir dir){
 /*
     Moves the cursor if it finds a node with a given value.
 */
-int binary_tree_find(t_binary_tree * tree, t_data value){
+int binary_tree_find(t_binary_tree * tree, t_data value, size_t * out_depth){
     if(tree == NULL){
         return ERROR;
     }
 
     t_node * node = NULL;
-    if(node_find((tree -> root), value, (tree -> compare_function), &node)){
+    if(node_find((tree -> root), value, (tree -> compare_function), &node, out_depth)){
         return ERROR;
     }
 
@@ -689,33 +755,6 @@ int binary_tree_is_empty(const t_binary_tree * tree){
     return FALSE;
 }
 
-/*
-    Returns the depth of a node
-    from direction indicates the node
-    Root has depth 0
-*/
-int binary_tree_get_depth(const t_binary_tree * tree, t_binary_tree_dir from, size_t * out){
-    if(tree == NULL){
-        return ERROR;
-    }
-
-    t_node * node = NULL;
-    if(node_get_from_dir(tree, from, &node)){
-        return ERROR;
-    }
-
-    size_t depth = 0;
-    if(node_get_depth(node, &depth)){
-        return ERROR;
-    }
-
-    if(out != NULL){
-        (*out) = depth;
-    }
-
-    return SUCCESS;
-}
-
 // HELPERS
 
 static t_binary_tree_dir value_dir(t_data value, t_node * node, int (*compare_function)(t_data, t_data)){
@@ -789,12 +828,30 @@ static int node_count_leaves(t_node * node, size_t * out){
     return SUCCESS;
 }
 
-static int node_get_depth(t_node * node, size_t * out){
+static int node_count_height(t_node * node, size_t * out){
+    t_height_context context = {
+        .height = 0,
+        .last = NULL,
+        .max_height = 0
+    };
+
+    if(node_foreach_node_pre_order(node, count_height_func, &context)){
+        return ERROR;
+    }
+
+    if(out != NULL){
+        (*out) = context.max_height;
+    }
+
+    return SUCCESS;
+}
+
+static int node_count_depth(t_node * node, size_t * out){
     if(node == NULL){
         return ERROR;
     }
 
-    size_t depth = 0;
+    size_t depth = 1;
     while((node -> parent) != NULL){
         depth++;
         node = (node -> parent);
@@ -1060,7 +1117,7 @@ static int node_remove(t_node * node, void (*destructor)(t_data), t_node * curre
     return SUCCESS;
 }
 
-static int node_find(t_node * from, t_data value, int (*compare_function)(t_data, t_data), t_node ** out){
+static int node_find(t_node * from, t_data value, int (*compare_function)(t_data, t_data), t_node ** out, size_t * out_depth){
     if(from == NULL){
         return ERROR;
     }
@@ -1069,6 +1126,7 @@ static int node_find(t_node * from, t_data value, int (*compare_function)(t_data
         return ERROR;
     }
 
+    size_t depth = 1;
     t_node * node = from;
     while(node != NULL){
         t_binary_tree_dir dir = value_dir(value, node, compare_function);
@@ -1088,6 +1146,9 @@ static int node_find(t_node * from, t_data value, int (*compare_function)(t_data
                 if(out != NULL){
                     (*out) = node;
                 }
+                if(out_depth != NULL){
+                    (*out_depth) = depth;
+                }
                 return SUCCESS;
             }
 
@@ -1095,6 +1156,8 @@ static int node_find(t_node * from, t_data value, int (*compare_function)(t_data
                 return ERROR;
             }
         }
+
+        depth++;
     }
 
     return ERROR;
@@ -1222,7 +1285,6 @@ static int node_foreach_node_pre_order(t_node * start, void (*func)(t_node *, vo
         return ERROR;
     }
 
-
     func(start, context);
     if(node_foreach_node_pre_order(start -> left, func, context)){
         return ERROR;
@@ -1314,6 +1376,22 @@ static t_node * node_create(t_data value){
 }
 
 // HELPER HELPERS
+
+static void count_height_func(t_node * node, void * context){
+    t_height_context * height_context = context;
+    
+    if((node -> parent) == (height_context -> last) || (height_context -> last) == NULL){
+        (height_context -> height)++;
+        if((height_context -> height) > (height_context -> max_height)){
+            (height_context -> max_height) = (height_context -> height);
+        }
+    }
+    else{
+        (height_context -> height)--;
+    }
+
+    (height_context -> last) = node;
+}
 
 static void count_func(t_data value, void * context){
     size_t * counter = context;
