@@ -29,7 +29,6 @@ typedef struct s_avl_tree t_avl_tree;
 t_avl_tree * avl_tree_create(int (*compare_function)(t_data, t_data));
 int avl_tree_copy(const t_avl_tree * source, t_avl_tree_dir where, t_avl_tree * destiny, void (*destructor)(t_data));
 int avl_tree_clear(t_avl_tree * tree, void (*destructor)(t_data));
-int avl_tree_detach_subtree(t_avl_tree * tree, t_avl_tree_dir where, t_avl_tree * out, void (*destructor)(t_data));
 int avl_tree_delete(t_avl_tree * tree, void (*destructor)(t_data));
 int avl_tree_insert(t_avl_tree * tree, t_data value);
 int avl_tree_has(const t_avl_tree * tree, t_avl_tree_dir from, t_data value);
@@ -40,9 +39,7 @@ int avl_tree_count_leaves(const t_avl_tree * tree, t_avl_tree_dir from, size_t *
 int avl_tree_goto(t_avl_tree * tree, t_avl_tree_dir dir);
 int avl_tree_find(t_avl_tree * tree, t_data value, size_t * out_depth);
 int avl_tree_peek(const t_avl_tree * tree, t_avl_tree_dir dir, t_data * out);
-int avl_tree_rotate(t_avl_tree * tree, t_avl_tree_dir where, t_avl_tree_dir dir);
 int avl_tree_foreach(const t_avl_tree * tree, t_avl_tree_traverse traverse_method, t_avl_tree_dir from, void (*func)(t_data, void *), void * context);
-int avl_tree_remove_subtree(t_avl_tree * tree, t_avl_tree_dir where, void (*destructor)(t_data));
 int avl_tree_remove(t_avl_tree * tree, t_avl_tree_dir where, void (*destructor)(t_data));
 int avl_tree_is_empty(const t_avl_tree * tree);
 int avl_tree_get_depth(const t_avl_tree * tree, t_avl_tree_dir from, size_t * out);
