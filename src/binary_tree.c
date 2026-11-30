@@ -33,10 +33,10 @@ typedef struct {
 } t_has_context;
 
 typedef struct {
-    t_node * last;
-    size_t height;
-    size_t max_height;
-} t_height_context;
+    t_node * reference;
+    void * context;
+    void (*print)(t_data, void *);
+} t_print_context;
 
 // PROTOTYPES
 // MAIN
@@ -55,18 +55,23 @@ int binary_tree_count_leaves(const t_binary_tree * tree, t_binary_tree_dir from,
 int binary_tree_goto(t_binary_tree * tree, t_binary_tree_dir dir);
 int binary_tree_find(t_binary_tree * tree, t_data value, size_t * out_depth);
 int binary_tree_peek(const t_binary_tree * tree, t_binary_tree_dir dir, t_data * out);
+int binary_tree_rotate(t_binary_tree * tree, t_binary_tree_dir where, t_binary_tree_dir dir);
 int binary_tree_foreach(const t_binary_tree * tree, t_binary_tree_traverse traverse_method, t_binary_tree_dir from, void (*func)(t_data, void *), void * context);
 int binary_tree_remove_subtree(t_binary_tree * tree, t_binary_tree_dir where, void (*destructor)(t_data));
 int binary_tree_remove(t_binary_tree * tree, t_binary_tree_dir where, void (*destructor)(t_data));
 int binary_tree_is_empty(const t_binary_tree * tree);
 int binary_tree_get_depth(const t_binary_tree * tree, t_binary_tree_dir from, size_t * out);
+int binary_tree_print(const t_binary_tree * tree, t_binary_tree_dir where, void (*print)(t_data, void *), void * context);
 
 // HELPERS
 
 static t_binary_tree_dir value_dir(t_data value, t_node * node, int (*compare_function)(t_data, t_data));
 static t_binary_tree_dir node_dir(t_node * parent, t_node * node);
+static int node_print_subtree(t_node * node, void (*print)(t_data, void *), void * context);
+static int node_rotate_left(t_binary_tree * tree, t_node * node);
+static int node_rotate_right(t_binary_tree * tree, t_node * node);
 static int node_count_size(t_node * node, size_t * out);
-static int node_count_height(t_node * node, size_t * out);
+static size_t node_count_height(t_node * node);
 static int node_count_leaves(t_node * node, size_t * out);
 static int node_count_depth(t_node * node, size_t * out);
 static int node_get_from_dir(const t_binary_tree * tree, t_binary_tree_dir dir, t_node ** out);
@@ -91,7 +96,7 @@ static t_node * node_create(t_data value);
 
 // HELPER HELPERS
 
-static void count_height_func(t_node * node, void * context);
+static void subtree_print_func(t_node * node, void * context);
 static void count_func(t_data value, void * context);
 static void copy_func(t_data value, void * context);
 static void count_leaves_func(t_node * node, void * context);
@@ -435,10 +440,7 @@ int binary_tree_get_height(const t_binary_tree * tree, t_binary_tree_dir from, s
         return ERROR;
     }
 
-    size_t height;
-    if(node_count_height(node, &height)){
-        return ERROR;
-    }
+    size_t height = node_count_height(node);
 
     if(out != NULL){
         (*out) = height;
@@ -559,6 +561,42 @@ int binary_tree_peek(const t_binary_tree * tree, t_binary_tree_dir dir, t_data *
 
     if(out != NULL){
         (*out) = (node -> value);
+    }
+
+    return SUCCESS;
+}
+
+/*
+    Rotates a node to a given dir.
+    where indicated the node.
+    dir indicates the direction of rotation. Can be either BT_LEFT or BT_RIGHT
+*/
+int binary_tree_rotate(t_binary_tree * tree, t_binary_tree_dir where, t_binary_tree_dir dir){
+    if(tree == NULL){
+        return ERROR;
+    }
+
+    t_node * node = NULL;
+    if(node_get_from_dir(tree, where, &node)){
+        return ERROR;
+    }
+
+    switch(dir){
+        case BT_LEFT:{
+            if(node_rotate_left(tree, node)){
+                return ERROR;
+            }
+            break;
+        }
+        case BT_RIGHT:{
+            if(node_rotate_right(tree, node)){
+                return ERROR;
+            }
+            break;
+        }
+        default:{
+            return ERROR;
+        }
     }
 
     return SUCCESS;
@@ -755,6 +793,31 @@ int binary_tree_is_empty(const t_binary_tree * tree){
     return FALSE;
 }
 
+/*
+    Prints the tree.
+    where direction indicates the start
+*/
+int binary_tree_print(const t_binary_tree * tree, t_binary_tree_dir where, void (*print)(t_data, void *), void * context){
+    if(tree == NULL){
+        return ERROR;
+    }
+
+    if(print == NULL){
+        return ERROR;
+    }
+
+    t_node * node = NULL;
+    if(node_get_from_dir(tree, where, &node)){
+        return ERROR;
+    }
+
+    if(node_print_subtree(node, print, context)){
+        return ERROR;
+    }
+
+    return SUCCESS;
+}
+
 // HELPERS
 
 static t_binary_tree_dir value_dir(t_data value, t_node * node, int (*compare_function)(t_data, t_data)){
@@ -802,6 +865,134 @@ static t_binary_tree_dir node_dir(t_node * parent, t_node * node){
     return BT_NULL;
 }
 
+static int node_print_subtree(t_node * node, void (*print)(t_data, void *), void * context){
+    if(node == NULL){
+        return ERROR;
+    }
+
+    if(print == NULL){
+        return ERROR;
+    }
+
+    t_print_context print_context = {
+        .print = print,
+        .reference = node,
+        .context = context
+    };
+
+    if(node_foreach_node_pre_order(node, subtree_print_func, &print_context)){
+        return ERROR;
+    }
+
+    return SUCCESS;
+}
+
+static int node_rotate_left(t_binary_tree * tree, t_node * node){
+    if(tree == NULL){
+        return ERROR;
+    }
+
+    if(node == NULL){
+        return ERROR;
+    }
+
+    t_node * pivot = (node -> right);
+
+    if(pivot == NULL){
+        return ERROR;
+    }
+
+    t_node * parent = (node -> parent);
+    t_node * middle = (pivot -> left);
+
+    // Root
+    if(parent == NULL){
+        (tree -> root) = pivot;
+    }
+    else{
+        t_binary_tree_dir dir = node_dir(parent, node);
+        switch(dir){
+            case BT_LEFT:{
+                (parent -> left) = pivot;
+                break;
+            }
+            case BT_RIGHT:{
+                (parent -> right) = pivot;
+                break;
+            }
+            default:{
+                return ERROR;
+            }
+        }
+    }
+
+    (pivot -> parent) = parent;
+
+    (node -> right) = middle;
+
+    if(middle != NULL){
+        (middle -> parent) = node;
+    }
+    
+    (pivot -> left) = node;
+    (node -> parent) = pivot;
+
+    return SUCCESS;
+}
+
+static int node_rotate_right(t_binary_tree * tree, t_node * node){
+    if(tree == NULL){
+        return ERROR;
+    }
+
+    if(node == NULL){
+        return ERROR;
+    }
+
+    t_node * pivot = (node -> left);
+
+    if(pivot == NULL){
+        return ERROR;
+    }
+
+    t_node * parent = (node -> parent);
+    t_node * middle = (pivot -> right);
+
+    // Root
+    if(parent == NULL){
+        (tree -> root) = pivot;
+    }
+    else{
+        t_binary_tree_dir dir = node_dir(parent, node);
+        switch(dir){
+            case BT_LEFT:{
+                (parent -> left) = pivot;
+                break;
+            }
+            case BT_RIGHT:{
+                (parent -> right) = pivot;
+                break;
+            }
+            default:{
+                return ERROR;
+            }
+        }
+    }
+
+    (pivot -> parent) = parent;
+
+    (node -> left) = middle;
+
+    if(middle != NULL){
+        (middle -> parent) = node;
+    }
+    
+    (pivot -> right) = node;
+    (node -> parent) = pivot;
+    
+    return SUCCESS;
+}
+
 static int node_count_size(t_node * node, size_t * out){
     size_t size = 0;
     if(node_foreach_in_order(node, count_func, &size)){
@@ -828,22 +1019,16 @@ static int node_count_leaves(t_node * node, size_t * out){
     return SUCCESS;
 }
 
-static int node_count_height(t_node * node, size_t * out){
-    t_height_context context = {
-        .height = 0,
-        .last = NULL,
-        .max_height = 0
-    };
-
-    if(node_foreach_node_pre_order(node, count_height_func, &context)){
-        return ERROR;
+static size_t node_count_height(t_node * node){
+    
+    if(node == NULL){
+        return 0;
     }
 
-    if(out != NULL){
-        (*out) = context.max_height;
-    }
+    size_t left = node_count_height(node -> left);
+    size_t right = node_count_height(node -> right);
 
-    return SUCCESS;
+    return 1 + ((left > right) ? left : right);
 }
 
 static int node_count_depth(t_node * node, size_t * out){
@@ -1038,8 +1223,20 @@ static int node_set_left(t_node * parent, t_node * node){
         return ERROR;
     }
 
-    if((parent -> left) != NULL){
-        (parent -> left -> parent) = NULL;
+    if((parent -> left) == node){
+        return SUCCESS;
+    }
+
+    if((parent -> left) != NULL && (parent -> left -> parent) == parent){
+        if(node_detach_from_parent(parent -> left)){
+            return ERROR;
+        }
+    }
+
+    if(node != NULL){
+        if(node_detach_from_parent(node)){
+            return ERROR;
+        }
     }
 
     (parent -> left) = node;
@@ -1056,8 +1253,20 @@ static int node_set_right(t_node * parent, t_node * node){
         return ERROR;
     }
 
-    if((parent -> right) != NULL){
-        (parent -> right -> parent) = NULL;
+    if((parent -> right) == node){
+        return SUCCESS;
+    }
+
+    if((parent -> right) != NULL && (parent -> right -> parent) == parent){
+        if(node_detach_from_parent(parent -> right)){
+            return ERROR;
+        }
+    }
+
+    if(node != NULL){
+        if(node_detach_from_parent(node)){
+            return ERROR;
+        }
     }
 
     (parent -> right) = node;
@@ -1377,22 +1586,6 @@ static t_node * node_create(t_data value){
 
 // HELPER HELPERS
 
-static void count_height_func(t_node * node, void * context){
-    t_height_context * height_context = context;
-    
-    if((node -> parent) == (height_context -> last) || (height_context -> last) == NULL){
-        (height_context -> height)++;
-        if((height_context -> height) > (height_context -> max_height)){
-            (height_context -> max_height) = (height_context -> height);
-        }
-    }
-    else{
-        (height_context -> height)--;
-    }
-
-    (height_context -> last) = node;
-}
-
 static void count_func(t_data value, void * context){
     size_t * counter = context;
     (*counter)++;
@@ -1420,4 +1613,48 @@ static void subtree_has_node_func(t_node * node, void * context){
     if(node == (has_context -> node)){
         (has_context -> has) = TRUE;
     }
+}
+
+static void subtree_print_func(t_node * node, void * context){
+    t_print_context * print_context = context;
+
+    size_t depth = 0;
+    t_node * n = node;
+    while(n != (print_context -> reference)){
+        depth++;
+        n = (n -> parent);
+    }
+
+    for(size_t i = 0; i < depth; i++){
+        printf("    ");
+    }
+
+    if(node == (print_context -> reference)){
+        printf("S ");
+    }
+    else if(node == NULL){
+        printf("NULL\n");
+        return;
+    }
+    else{
+        t_binary_tree_dir dir = node_dir((node -> parent), node);
+        switch(dir){
+            case BT_LEFT:{
+                printf("L ");
+                break;
+            }
+            case BT_RIGHT:{
+                printf("R ");
+                break;
+            }
+            default:{
+                printf("? ");
+                break;
+            }
+        }
+    }
+
+    printf("|-> ");
+    (print_context -> print)(node -> value, (print_context -> context));
+    printf("\n");
 }
