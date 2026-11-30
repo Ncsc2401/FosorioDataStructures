@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "binary_tree.h"
+#include "avl_tree.h"
 
 #define BUFFER_SIZE 256
 
@@ -19,7 +19,8 @@ typedef enum e_op{
     OP_REMOVE,
     OP_STOP,
     OP_HEIGHT,
-    OP_DEPTH
+    OP_DEPTH,
+    OP_LIST,
 } t_op;
 
 #define COMMAND_NULL "null"
@@ -36,6 +37,7 @@ typedef enum e_op{
 #define COMMAND_STOP "stop"
 #define COMMAND_HEIGHT "height"
 #define COMMAND_DEPTH "depth"
+#define COMMAND_LIST "list"
 
 t_op string_to_op(char * string);
 
@@ -44,21 +46,21 @@ int compare(float a, float b){
 }
 
 void print(float a, void * context){
-    printf("%.2f\n", a);
+    printf("%.2f", a);
 }
 
 int main(void){
-    t_binary_tree * tree = binary_tree_create(compare);
+    t_avl_tree * tree = avl_tree_create(compare);
 
-    binary_tree_insert(tree, 5);
-    binary_tree_insert(tree, 8);
-    binary_tree_insert(tree, 3);
-    binary_tree_insert(tree, 2);
-    binary_tree_insert(tree, 10);
-    binary_tree_insert(tree, 1);
-    binary_tree_insert(tree, 6);
+    avl_tree_insert(tree, 1);
+    avl_tree_insert(tree, 2);
+    avl_tree_insert(tree, 3);
+    avl_tree_insert(tree, 4);
+    avl_tree_insert(tree, 5);
+    avl_tree_insert(tree, 6);
+    avl_tree_insert(tree, 7);
 
-    binary_tree_goto(tree, BT_ROOT);
+    avl_tree_goto(tree, AVL_ROOT);
 
     char buffer[BUFFER_SIZE];
     buffer[0] = '\0';
@@ -77,44 +79,44 @@ int main(void){
         switch (op)
         {
             case OP_NULL:{
-                result = binary_tree_goto(tree, BT_NULL);
+                result = avl_tree_goto(tree, AVL_NULL);
                 break;
             }
             case OP_GOTO_LEFT:{
-                result = binary_tree_goto(tree, BT_LEFT);
+                result = avl_tree_goto(tree, AVL_LEFT);
                 break;
             }
             case OP_GOTO_RIGHT:{
-                result = binary_tree_goto(tree, BT_RIGHT);
+                result = avl_tree_goto(tree, AVL_RIGHT);
                 break;
             }
             case OP_GOTO_ROOT:{
-                result = binary_tree_goto(tree, BT_ROOT);
+                result = avl_tree_goto(tree, AVL_ROOT);
                 break;
             }
             case OP_GOTO_PARENT:{
-                result = binary_tree_goto(tree, BT_PARENT);
+                result = avl_tree_goto(tree, AVL_PARENT);
                 break;
             }
             case OP_GOTO_LEFT_MOST:{
-                result = binary_tree_goto(tree, BT_LEFT_MOST);
+                result = avl_tree_goto(tree, AVL_LEFT_MOST);
                 break;
             }
             case OP_GOTO_RIGHT_MOST:{
-                result = binary_tree_goto(tree, BT_RIGHT_MOST);
+                result = avl_tree_goto(tree, AVL_RIGHT_MOST);
                 break;
             }
             case OP_GOTO_SUCCESSOR:{
-                result = binary_tree_goto(tree, BT_SUCCESSOR);
+                result = avl_tree_goto(tree, AVL_SUCCESSOR);
                 break;
             }
             case OP_GOTO_PREDECESSOR:{
-                result = binary_tree_goto(tree, BT_PREDECESSOR);
+                result = avl_tree_goto(tree, AVL_PREDECESSOR);
                 break;
             }
             case OP_PRINT:{
                 float v;
-                result = binary_tree_peek(tree, BT_CURRENT, &v);
+                result = avl_tree_peek(tree, AVL_CURRENT, &v);
 
                 if(!result){
                     printf("%.2f\n", v);
@@ -123,7 +125,7 @@ int main(void){
                 break;
             }
             case OP_REMOVE:{
-                result = binary_tree_remove(tree, BT_CURRENT, NULL);
+                result = avl_tree_remove(tree, AVL_CURRENT, NULL);
                 break;
             }
             case OP_STOP:{
@@ -131,7 +133,7 @@ int main(void){
             }
             case OP_HEIGHT:{
                 size_t height;
-                result = binary_tree_get_height(tree, BT_CURRENT, &height);
+                result = avl_tree_get_height(tree, AVL_CURRENT, &height);
 
                 if(!result){
                     printf("%zu\n", height);
@@ -140,11 +142,15 @@ int main(void){
             }
             case OP_DEPTH:{
                 size_t depth;
-                result = binary_tree_get_depth(tree, BT_CURRENT, &depth);
+                result = avl_tree_get_depth(tree, AVL_CURRENT, &depth);
 
                 if(!result){
                     printf("%zu\n", depth);
                 }
+                break;
+            }
+            case OP_LIST:{
+                result = avl_tree_print(tree, AVL_ROOT, print, NULL);
                 break;
             }
         }
@@ -165,17 +171,17 @@ t_op string_to_op(char * string){
     if(!strncmp(string, COMMAND_NULL, strlen(COMMAND_NULL))){
         return OP_NULL;
     }
-    else if(!strncmp(string, COMMAND_LEFT, strlen(COMMAND_LEFT))){
-        return OP_GOTO_LEFT;
-    }
-    else if(!strncmp(string, COMMAND_RIGHT, strlen(COMMAND_RIGHT))){
-        return OP_GOTO_RIGHT;
-    }
     else if(!strncmp(string, COMMAND_LEFT_MOST, strlen(COMMAND_LEFT_MOST))){
         return OP_GOTO_LEFT_MOST;
     }
     else if(!strncmp(string, COMMAND_RIGHT_MOST, strlen(COMMAND_RIGHT_MOST))){
         return OP_GOTO_RIGHT_MOST;
+    }
+    else if(!strncmp(string, COMMAND_LEFT, strlen(COMMAND_LEFT))){
+        return OP_GOTO_LEFT;
+    }
+    else if(!strncmp(string, COMMAND_RIGHT, strlen(COMMAND_RIGHT))){
+        return OP_GOTO_RIGHT;
     }
     else if(!strncmp(string, COMMAND_SUCCESSOR, strlen(COMMAND_SUCCESSOR))){
         return OP_GOTO_SUCCESSOR;
@@ -203,6 +209,9 @@ t_op string_to_op(char * string){
     }
     else if(!strncmp(string, COMMAND_DEPTH, strlen(COMMAND_DEPTH))){
         return OP_DEPTH;
+    }
+    else if(!strncmp(string, COMMAND_LIST, strlen(COMMAND_LIST))){
+        return OP_LIST;
     }
 
     return OP_NULL;
