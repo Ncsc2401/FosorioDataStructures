@@ -870,6 +870,10 @@ static int node_rotate_left(t_avl_tree * tree, t_node * node){
         return ERROR;
     }
 
+    if(node_recalculate_height(pivot, FALSE)){
+        return ERROR;
+    }
+
     return SUCCESS;
 }
 
@@ -924,6 +928,10 @@ static int node_rotate_right(t_avl_tree * tree, t_node * node){
     (node -> parent) = pivot;
 
     if(node_recalculate_height(node, FALSE)){
+        return ERROR;
+    }
+
+    if(node_recalculate_height(pivot, FALSE)){
         return ERROR;
     }
     
